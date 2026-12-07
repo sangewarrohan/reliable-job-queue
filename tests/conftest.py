@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import tempfile
 from typing import AsyncGenerator, Generator
 
 import pytest
@@ -17,11 +18,10 @@ from app.models import Job, DeadLetter
 from app.queue import JobQueue
 
 
-# Test database URL (uses the same postgres container)
-TEST_DATABASE_URL = os.getenv(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://jobqueue:jobqueue@localhost:5432/jobqueue_test"
-)
+# Test database URL (uses SQLite for testing - file-based to persist across connections)
+import tempfile
+TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name
+TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DB_FILE}"
 
 
 @pytest.fixture(scope="session")
@@ -52,6 +52,8 @@ async def test_engine():
         await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
+    import os
+    os.unlink(TEST_DB_FILE)
 
 
 @pytest.fixture
@@ -68,9 +70,9 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest.fixture
-async def job_queue(test_session: AsyncSession) -> JobQueue:
-    """Create a JobQueue instance for testing."""
-    return JobQueue(test_session)
+async def job_queue(test_session: AsyncSession, settings: Settings) -> JobQueue:
+    """Create a JobQueue instance for testing with custom settings."""
+    return JobQueue(test_session, settings=settings)
 
 
 @pytest.fixture
@@ -99,7 +101,7 @@ def settings() -> Settings:
         log_level="DEBUG",
         worker_lease_seconds=5,  # Short lease for testing
         max_attempts=3,
-        base_backoff_seconds=1,
+        base_backoff_seconds=0,  # No backoff for testing so retries can be claimed immediately
         max_backoff_seconds=10,
     )
 

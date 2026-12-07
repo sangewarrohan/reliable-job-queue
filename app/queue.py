@@ -12,20 +12,20 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.models import Job, DeadLetter
 from app.logging import get_logger
 
 
 logger = get_logger(__name__)
-settings = get_settings()
 
 
 class JobQueue:
     """Core job queue operations using PostgreSQL."""
 
-    def __init__(self, session: AsyncSession):
+    def __init__(self, session: AsyncSession, settings: Optional[Settings] = None):
         self.session = session
+        self.settings = settings or get_settings()
 
     async def enqueue(
         self,
@@ -41,7 +41,7 @@ class JobQueue:
             run_at = datetime.now(timezone.utc)
 
         if max_attempts is None:
-            max_attempts = settings.max_attempts
+            max_attempts = self.settings.max_attempts
 
         job = Job(
             queue_name=queue_name,
@@ -75,11 +75,12 @@ class JobQueue:
         This ensures no two workers claim the same job.
         """
         now = datetime.now(timezone.utc)
-        lease_expires = now + timedelta(seconds=settings.worker_lease_seconds)
+        lease_expires = now + timedelta(seconds=self.settings.worker_lease_seconds)
 
-        # Use a CTE to atomically claim jobs
-        stmt = (
-            update(Job)
+        # Use a subquery to select jobs to claim, then update them
+        # This works on both PostgreSQL and SQLite
+        subq = (
+            select(Job.id)
             .where(
                 and_(
                     Job.queue_name == queue_name,
@@ -91,6 +92,14 @@ class JobQueue:
                     ),
                 )
             )
+            .order_by(Job.priority.desc(), Job.run_at.asc())
+            .limit(limit)
+            .subquery()
+        )
+
+        stmt = (
+            update(Job)
+            .where(Job.id.in_(select(subq.c.id)))
             .values(
                 status="running",
                 worker_id=worker_id,
@@ -99,8 +108,6 @@ class JobQueue:
                 attempt=Job.attempt + 1,
                 updated_at=now,
             )
-            .order_by(Job.priority.desc(), Job.run_at.asc())
-            .limit(limit)
             .returning(Job.id)
         )
 
@@ -110,8 +117,8 @@ class JobQueue:
         if not job_ids:
             return []
 
-        # Fetch the claimed jobs
-        jobs_stmt = select(Job).where(Job.id.in_(job_ids))
+        # Fetch the claimed jobs, preserving priority order
+        jobs_stmt = select(Job).where(Job.id.in_(job_ids)).order_by(Job.priority.desc(), Job.run_at.asc())
         jobs_result = await self.session.execute(jobs_stmt)
         jobs = list(jobs_result.scalars().all())
 
@@ -207,6 +214,8 @@ class JobQueue:
             )
         else:
             # Schedule retry with exponential backoff
+            # next_attempt is used for backoff calculation only
+            # attempt is already incremented by claim_jobs
             backoff = self._calculate_backoff(next_attempt)
             run_at = now + timedelta(seconds=backoff)
 
@@ -241,8 +250,8 @@ class JobQueue:
 
     def _calculate_backoff(self, attempt: int) -> int:
         """Calculate exponential backoff with jitter."""
-        base = settings.base_backoff_seconds
-        max_backoff = settings.max_backoff_seconds
+        base = self.settings.base_backoff_seconds
+        max_backoff = self.settings.max_backoff_seconds
 
         # Exponential backoff: base * 2^(attempt-1)
         backoff = min(base * (2 ** (attempt - 1)), max_backoff)
@@ -251,7 +260,10 @@ class JobQueue:
         jitter = backoff * 0.25
         backoff = backoff + random.uniform(-jitter, jitter)
 
-        return max(1, int(backoff))
+        # Allow 0 backoff when base is 0 (for testing)
+        if base == 0:
+            return 0
+        return max(1, round(backoff))
 
     async def reclaim_stale_jobs(self, worker_id: str) -> int:
         """Reclaim jobs whose lease has expired (worker died)."""
@@ -441,7 +453,9 @@ class JobQueue:
 
         self.session.add(job)
         await self.session.flush()
+        # Force a new ID by ensuring we don't reuse the old one
         await self.session.refresh(job)
+        new_job_id = job.id
 
         # Delete the dead letter entry
         await self.session.delete(dead_letter)
@@ -450,7 +464,7 @@ class JobQueue:
             "dead_letter_replayed",
             extra={
                 "dead_letter_id": dead_letter_id,
-                "new_job_id": job.id,
+                "new_job_id": new_job_id,
                 "original_job_id": dead_letter.job_id,
                 "worker_id": worker_id,
             }

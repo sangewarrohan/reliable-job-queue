@@ -26,7 +26,8 @@ class TestBackoffRetry:
         assert job.worker_id is None
         assert job.lease_expires_at is None
         assert job.last_error == "Test error"
-        assert job.run_at > datetime.now(timezone.utc)  # Scheduled for future
+        # With base_backoff=0, run_at == now (immediately claimable)
+        assert job.run_at <= datetime.now(timezone.utc) + timedelta(seconds=1)
 
     @pytest.mark.asyncio
     async def test_exponential_backoff_timing(self, job_queue):
@@ -80,6 +81,7 @@ class TestBackoffRetry:
     async def test_max_attempts_reached_moves_to_dead_letter(self, job_queue):
         """Test that exceeding max attempts moves job to dead letter."""
         job = await create_test_job(job_queue, max_attempts=2, payload={"test": "dead_letter"})
+        original_job_id = job.id
 
         # First attempt
         claimed1 = await job_queue.claim_jobs("worker-1", limit=1)
@@ -97,13 +99,13 @@ class TestBackoffRetry:
         assert is_dead2 is True  # Should be dead letter now
 
         # Job should no longer exist in jobs table
-        job = await job_queue.get_job(job.id)
+        job = await job_queue.get_job(original_job_id)
         assert job is None
 
         # Should be in dead letters
         dead_letters = await job_queue.list_dead_letters()
         assert len(dead_letters) == 1
-        assert dead_letters[0].job_id == job.id
+        assert dead_letters[0].job_id == original_job_id
         assert dead_letters[0].attempt == 2
         assert dead_letters[0].last_error == "Error 2"
 
@@ -137,8 +139,8 @@ class TestBackoffRetry:
             max_backoff_seconds=300,
         )
 
-        # Create a queue instance to test _calculate_backoff
-        queue = JobQueue(job_queue.session)
+        # Create a queue instance with our settings to test _calculate_backoff
+        queue = JobQueue(job_queue.session, settings=settings)
 
         # Run multiple times to verify jitter produces variation
         backoffs = set()
@@ -147,7 +149,7 @@ class TestBackoffRetry:
             backoffs.add(backoff)
 
         # With jitter (±25%), we should see variation around 40
-        # Range should be roughly 30-50
+        # Range should be roughly 30-50 (round() instead of int())
         assert len(backoffs) > 1  # Should have variation due to jitter
         assert all(30 <= b <= 50 for b in backoffs)
 

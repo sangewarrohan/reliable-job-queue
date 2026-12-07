@@ -23,7 +23,7 @@ class TestLeaseReclaim:
         expired_time = datetime.now(timezone.utc) - timedelta(seconds=10)
         stmt = update(Job).where(Job.id == job.id).values(lease_expires_at=expired_time)
         await job_queue.session.execute(stmt)
-        await job_queue.session.commit()
+        await job_queue.session.flush()
 
         # Reclaim stale jobs
         reclaimed_count = await job_queue.reclaim_stale_jobs("worker-2")
@@ -152,7 +152,7 @@ class TestLeaseReclaim:
         for jid in job_ids:
             stmt = update(Job).where(Job.id == jid).values(lease_expires_at=expired_time)
             await job_queue.session.execute(stmt)
-        await job_queue.session.commit()
+        await job_queue.session.flush()
 
         # Reclaim all
         reclaimed_count = await job_queue.reclaim_stale_jobs("worker-2")
