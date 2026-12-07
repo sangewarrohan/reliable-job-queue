@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: jobqueue
+      POSTGRES_PASSWORD: jobqueue
+      POSTGRES_DB: jobqueue
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobqueue -d jobqueue"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    environment:
+      DATABASE_URL: postgresql://jobqueue:jobqueue@postgres:5432/jobqueue
+      LOG_LEVEL: INFO
+      WORKER_LEASE_SECONDS: 30
+      MAX_ATTEMPTS: 5
+      BASE_BACKOFF_SECONDS: 2
+      MAX_BACKOFF_SECONDS: 300
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+  worker-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql://jobqueue:jobqueue@postgres:5432/jobqueue
+      LOG_LEVEL: INFO
+      WORKER_LEASE_SECONDS: 30
+      MAX_ATTEMPTS: 5
+      BASE_BACKOFF_SECONDS: 2
+      MAX_BACKOFF_SECONDS: 300
+      WORKER_ID: worker-1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+
+  worker-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      DATABASE_URL: postgresql://jobqueue:jobqueue@postgres:5432/jobqueue
+      LOG_LEVEL: INFO
+      WORKER_LEASE_SECONDS: 30
+      MAX_ATTEMPTS: 5
+      BASE_BACKOFF_SECONDS: 2
+      MAX_BACKOFF_SECONDS: 300
+      WORKER_ID: worker-2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      replicas: 1
+
+volumes:
+  postgres_data:
