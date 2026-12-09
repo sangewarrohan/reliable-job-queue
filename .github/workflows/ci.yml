@@ -47,7 +47,7 @@ jobs:
         run: pip install uv
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --extra dev --frozen
 
       - name: Run tests
         run: uv run pytest tests/ -v --tb=short
@@ -83,7 +83,7 @@ jobs:
         run: pip install uv
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --extra dev --frozen
 
       - name: Run tests with SQLite
         run: uv run pytest tests/ -v --tb=short
