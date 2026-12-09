@@ -1,10 +1,9 @@
 """Structured JSON logging configuration."""
 
-import json
 import logging
 import sys
-from datetime import datetime
-from typing import Any, Dict, Optional
+from datetime import datetime, timezone
+from typing import Any
 
 from pythonjsonlogger import jsonlogger
 
@@ -14,11 +13,11 @@ from app.config import get_settings
 class JobQueueJsonFormatter(jsonlogger.JsonFormatter):
     """Custom JSON formatter that adds job context."""
 
-    def add_fields(self, log_record: Dict[str, Any], record: logging.LogRecord, message_dict: Dict[str, Any]) -> None:
+    def add_fields(self, log_record: dict[str, Any], record: logging.LogRecord, message_dict: dict[str, Any]) -> None:
         super().add_fields(log_record, record, message_dict)
 
         # Add standard fields
-        log_record["timestamp"] = datetime.utcnow().isoformat() + "Z"
+        log_record["timestamp"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         log_record["level"] = record.levelname
         log_record["logger"] = record.name
 
@@ -33,7 +32,7 @@ class JobQueueJsonFormatter(jsonlogger.JsonFormatter):
             log_record["queue_name"] = record.queue_name
 
 
-def setup_logging(level: Optional[str] = None) -> None:
+def setup_logging(level: str | None = None) -> None:
     """Configure structured JSON logging."""
     settings = get_settings()
     log_level = level or settings.log_level

@@ -4,21 +4,18 @@ import asyncio
 import hashlib
 import json
 import random
-import time
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, Optional, Set
-from uuid import uuid4
+from collections.abc import Callable
+from typing import Any
 
 from app.logging import get_logger
-
 
 logger = get_logger(__name__)
 
 # Registry of job handlers
-_handlers: Dict[str, Callable] = {}
+_handlers: dict[str, Callable] = {}
 
 # In-memory idempotency store (in production, use Redis or database)
-_idempotency_store: Set[str] = set()
+_idempotency_store: set[str] = set()
 
 
 def register_handler(job_type: str, handler: Callable) -> None:
@@ -32,7 +29,7 @@ def get_handler(job_type: str) -> Callable:
     return _handlers.get(job_type, _handlers.get("default"))
 
 
-async def default_handler(payload: Dict[str, Any], idempotency_key: Optional[str] = None) -> None:
+async def default_handler(payload: dict[str, Any], idempotency_key: str | None = None) -> None:
     """Default handler that simulates work."""
     # Simulate work with random duration
     duration = random.uniform(0.1, 0.5)
@@ -42,7 +39,7 @@ async def default_handler(payload: Dict[str, Any], idempotency_key: Optional[str
     if payload.get("fail_randomly", False):
         failure_rate = payload.get("failure_rate", 0.3)
         if random.random() < failure_rate:
-            raise Exception(f"Simulated failure (rate: {failure_rate})")
+            raise RuntimeError(f"Simulated failure (rate: {failure_rate})")
 
     logger.info("default_handler_completed", extra={"duration": duration, "payload_keys": list(payload.keys())})
 
@@ -50,7 +47,7 @@ async def default_handler(payload: Dict[str, Any], idempotency_key: Optional[str
 register_handler("default", default_handler)
 
 
-async def idempotent_counter_handler(payload: Dict[str, Any], idempotency_key: Optional[str] = None) -> None:
+async def idempotent_counter_handler(payload: dict[str, Any], idempotency_key: str | None = None) -> None:
     """
     Idempotent counter increment handler.
 
@@ -83,7 +80,7 @@ async def idempotent_counter_handler(payload: Dict[str, Any], idempotency_key: O
         failure_rate = payload.get("failure_rate", 0.3)
         if random.random() < failure_rate:
             # Don't add to idempotency store on failure - allow retry
-            raise Exception(f"Simulated failure (rate: {failure_rate})")
+            raise RuntimeError(f"Simulated failure (rate: {failure_rate})")
 
     # Record successful completion
     _idempotency_store.add(operation_key)
@@ -102,7 +99,7 @@ async def idempotent_counter_handler(payload: Dict[str, Any], idempotency_key: O
 register_handler("idempotent_counter", idempotent_counter_handler)
 
 
-async def idempotent_webhook_handler(payload: Dict[str, Any], idempotency_key: Optional[str] = None) -> None:
+async def idempotent_webhook_handler(payload: dict[str, Any], idempotency_key: str | None = None) -> None:
     """
     Idempotent webhook delivery handler.
 
@@ -130,7 +127,7 @@ async def idempotent_webhook_handler(payload: Dict[str, Any], idempotency_key: O
     if payload.get("fail_randomly", False):
         failure_rate = payload.get("failure_rate", 0.2)
         if random.random() < failure_rate:
-            raise Exception(f"Webhook delivery failed (rate: {failure_rate})")
+            raise RuntimeError(f"Webhook delivery failed (rate: {failure_rate})")
 
     # Record successful delivery
     _idempotency_store.add(operation_key)
@@ -148,10 +145,10 @@ async def idempotent_webhook_handler(payload: Dict[str, Any], idempotency_key: O
 register_handler("idempotent_webhook", idempotent_webhook_handler)
 
 
-async def failing_handler(payload: Dict[str, Any], idempotency_key: Optional[str] = None) -> None:
+async def failing_handler(payload: dict[str, Any], idempotency_key: str | None = None) -> None:
     """Handler that always fails (for testing dead letters)."""
     await asyncio.sleep(0.1)
-    raise Exception("This handler always fails")
+    raise RuntimeError("This handler always fails")
 
 
 register_handler("always_fail", failing_handler)
