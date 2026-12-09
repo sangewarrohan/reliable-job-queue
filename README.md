@@ -13,11 +13,14 @@ A production-grade job queue built on PostgreSQL with lease-based concurrency co
 | Metric | Value |
 |--------|-------|
 | Test Suite | 40 / 40 passing (100%) |
-| Jobs Enqueued / Processed | 50 / 50 in demo |
+| Demo Enqueued Jobs | 50 jobs (1/3 configured with random failures) |
+| Demo Processed / Completed | 44 / 50 completed in 12.36s |
+| Demo Scheduled for Retry | 5 jobs (exponential backoff with jitter) |
+| Demo Dead-Lettered | 1 job (exceeded max 3 attempts) |
 | Lost Jobs | 0 |
 | Lease Reclaims | Tested & Verified |
 
-> **One-line result:** "40 of 40 unit and integration tests passing; robust lease reclaims, exponential backoff, dead-letter recovery, and idempotency fully verified."
+> **One-line result:** "40 of 40 unit and integration tests passing; robust lease reclaims, exponential backoff with jitter, dead-letter recovery, and idempotency fully verified."
 
 ## Architecture
 
