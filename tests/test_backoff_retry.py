@@ -14,7 +14,7 @@ class TestBackoffRetry:
     async def test_fail_job_schedules_retry(self, job_queue):
         """Test that failing a job schedules a retry with backoff."""
         job = await create_test_job(job_queue, max_attempts=3, payload={"test": "retry"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
 
         success, is_dead = await job_queue.fail_job(job.id, "worker-1", "Test error")
 
@@ -94,7 +94,7 @@ class TestBackoffRetry:
         assert claimed1[0].attempt == 1
 
         # Second attempt (retry)
-        claimed2 = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         success2, is_dead2 = await job_queue.fail_job(job.id, "worker-1", "Error 2")
 
         assert success2 is True
@@ -117,11 +117,11 @@ class TestBackoffRetry:
         job = await create_test_job(job_queue, max_attempts=3, payload={"test": "success_after_retry"})
 
         # First attempt fails
-        claimed1 = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Temporary error")
 
         # Second attempt succeeds
-        claimed2 = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         success = await job_queue.complete_job(job.id, "worker-1")
 
         assert success is True
@@ -159,7 +159,7 @@ class TestBackoffRetry:
     async def test_fail_job_wrong_worker_fails(self, job_queue):
         """Test that failing a job with wrong worker ID fails."""
         job = await create_test_job(job_queue, payload={"test": "wrong_worker"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
 
         # Try to fail with different worker
         success, is_dead = await job_queue.fail_job(job.id, "worker-2", "Error")
@@ -176,7 +176,7 @@ class TestBackoffRetry:
     async def test_fail_job_already_completed_fails(self, job_queue):
         """Test that failing an already completed job fails."""
         job = await create_test_job(job_queue, payload={"test": "completed_fail"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.complete_job(job.id, "worker-1")
 
         success, is_dead = await job_queue.fail_job(job.id, "worker-1", "Error")

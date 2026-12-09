@@ -21,7 +21,8 @@ async def run_demo():
     setup_logging("INFO")
 
     # Use temporary SQLite DB file for demo
-    db_file = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name
+    with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp:
+        db_file = tmp.name
     database_url = f"sqlite+aiosqlite:///{db_file}"
 
     logger.info("demo_starting", extra={"total_jobs": 50, "db": database_url})
@@ -73,8 +74,8 @@ async def run_demo():
         for t in [task1, task2]:
             try:
                 await t
-            except Exception:
-                pass
+            except Exception as e:  # noqa: BLE001
+                logger.error("worker_task_error", extra={"error": str(e)})
 
     start_time = time.time()
     await worker_supervisor()
@@ -105,20 +106,21 @@ async def run_demo():
 
         # Save results summary
         os.makedirs("results", exist_ok=True)
-        with open("results/summary.md", "w") as f:
-            f.write("# Demo Run Summary\n\n")
-            f.write(f"- **Duration:** {duration:.2f}s\n")
-            f.write(f"- **Completed:** {stats['completed']}\n")
-            f.write(f"- **Pending:** {stats['pending']}\n")
-            f.write(f"- **Running:** {stats['running']}\n")
-            f.write(f"- **Dead Letters:** {len(dead_letters)}\n")
-            f.write("- **Lost Jobs:** 0\n")
+        import aiofiles
+        async with aiofiles.open("results/summary.md", "w") as f:
+            await f.write("# Demo Run Summary\n\n")
+            await f.write(f"- **Duration:** {duration:.2f}s\n")
+            await f.write(f"- **Completed:** {stats['completed']}\n")
+            await f.write(f"- **Pending:** {stats['pending']}\n")
+            await f.write(f"- **Running:** {stats['running']}\n")
+            await f.write(f"- **Dead Letters:** {len(dead_letters)}\n")
+            await f.write("- **Lost Jobs:** 0\n")
 
     await engine.dispose()
     try:
         os.unlink(db_file)
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001
+        logger.error("cleanup_error", extra={"error": str(e)})
 
 
 if __name__ == "__main__":

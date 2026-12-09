@@ -87,7 +87,7 @@ app.add_middleware(
 )
 
 
-async def get_job_queue(session: AsyncSession = Depends(get_session)) -> JobQueue:
+async def get_job_queue(session: AsyncSession = Depends(get_session)) -> JobQueue:  # noqa: B008
     """Dependency to get JobQueue instance."""
     return JobQueue(session)
 
@@ -95,7 +95,7 @@ async def get_job_queue(session: AsyncSession = Depends(get_session)) -> JobQueu
 @app.post("/jobs", response_model=JobResponse, status_code=201)
 async def create_job(
     job_data: JobCreate,
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> JobResponse:
     """Enqueue a new job."""
     job = await queue.enqueue(
@@ -115,7 +115,7 @@ async def create_job(
 @app.get("/jobs/{job_id}", response_model=JobResponse)
 async def get_job(
     job_id: int,
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> JobResponse:
     """Get a job by ID."""
     job = await queue.get_job(job_id)
@@ -130,7 +130,7 @@ async def list_jobs(
     status: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> JobListResponse:
     """List jobs with optional filters."""
     jobs = await queue.list_jobs(queue_name, status, limit, offset)
@@ -155,14 +155,14 @@ async def list_jobs(
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check(
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> HealthResponse:
     """Health check endpoint."""
     try:
         # Test database connection
         await queue.session.execute(select(1))
         db_status = "healthy"
-    except Exception:
+    except Exception:  # noqa: BLE001
         db_status = "unhealthy"
 
     stats = await queue.get_queue_stats("default")
@@ -194,7 +194,7 @@ async def list_dead_letters(
     queue_name: str = Query(default="default"),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> DeadLetterListResponse:
     """List dead-lettered jobs."""
     dead_letters = await queue.list_dead_letters(queue_name, limit, offset)
@@ -217,7 +217,7 @@ async def list_dead_letters(
 @app.post("/dead-letters/{dead_letter_id}/replay", response_model=ReplayResponse)
 async def replay_dead_letter(
     dead_letter_id: int,
-    queue: JobQueue = Depends(get_job_queue),
+    queue: JobQueue = Depends(get_job_queue),  # noqa: B008
 ) -> ReplayResponse:
     """Replay a dead-lettered job."""
     job = await queue.replay_dead_letter(dead_letter_id, "api-replay")

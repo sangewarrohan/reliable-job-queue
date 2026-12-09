@@ -43,7 +43,7 @@ class TestLeaseReclaim:
     async def test_reclaim_does_not_affect_active_leases(self, job_queue):
         """Test that active leases are not reclaimed."""
         job = await create_test_job(job_queue, payload={"test": "active_lease"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
 
         # Lease is still valid (not expired)
         reclaimed_count = await job_queue.reclaim_stale_jobs("worker-2")
@@ -131,7 +131,7 @@ class TestLeaseReclaim:
     async def test_extend_lease_completed_job_fails(self, job_queue):
         """Test that extending lease on completed job fails."""
         job = await create_test_job(job_queue, payload={"test": "extend_completed"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.complete_job(job.id, "worker-1")
 
         success = await job_queue.extend_lease(job.id, "worker-1", additional_seconds=60)

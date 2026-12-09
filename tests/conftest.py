@@ -17,7 +17,7 @@ from app.models import Job
 from app.queue import JobQueue
 
 # Test database URL (uses SQLite for testing - file-based to persist across connections)
-TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name
+TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name  # noqa: SIM115
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DB_FILE}"
 
 
@@ -57,12 +57,10 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
     """Create a test database session with transaction rollback."""
     async_session = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
 
-    async with async_session() as session:
-        # Begin a transaction
-        async with session.begin():
-            yield session
-            # Rollback after each test
-            await session.rollback()
+    async with async_session() as session, session.begin():
+        yield session
+        # Rollback after each test
+        await session.rollback()
 
 
 @pytest.fixture
@@ -105,12 +103,12 @@ def settings() -> Settings:
 # Helper functions for tests
 async def create_test_job(
     job_queue: JobQueue,
-    payload: dict = None,
+    payload: dict | None = None,
     queue_name: str = "default",
     priority: int = 0,
-    run_at: str = None,
+    run_at: str | None = None,
     max_attempts: int = 3,
-    idempotency_key: str = None,
+    idempotency_key: str | None = None,
 ) -> Job:
     """Create a test job."""
     if payload is None:

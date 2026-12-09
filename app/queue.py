@@ -147,7 +147,7 @@ class JobQueue:
         )
 
         result = await self.session.execute(stmt)
-        success = result.rowcount > 0
+        success = result.rowcount > 0  # type: ignore[attr-defined]
 
         if success:
             logger.info("job_completed")
@@ -313,7 +313,7 @@ class JobQueue:
         )
 
         result = await self.session.execute(stmt)
-        return result.rowcount > 0
+        return result.rowcount > 0  # type: ignore[attr-defined]
 
     async def get_job(self, job_id: int) -> Job | None:
         """Get a job by ID."""

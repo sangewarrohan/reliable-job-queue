@@ -3,6 +3,9 @@
 import asyncio
 import signal
 import time
+from contextlib import AsyncExitStack
+from types import TracebackType
+from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -11,6 +14,9 @@ from app.db import close_db, get_session
 from app.handlers import get_handler
 from app.logging import LogContext, get_logger, setup_logging
 from app.queue import JobQueue
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -39,16 +45,19 @@ class Worker:
         self._current_job_id: int | None = None
         self._session_maker = session_maker
         self._owns_session = session_maker is None
+        self._session_ctx: AsyncExitStack | None = None
 
     async def start(self) -> None:
         """Start the worker."""
         self.running = True
         if self._owns_session:
-            self._session_ctx = get_session()
-            self.session = await self._session_ctx.__aenter__()
+            self._session_ctx = AsyncExitStack()
+            self.session = await self._session_ctx.enter_async_context(get_session())
         else:
+            assert self._session_maker is not None
             self.session = self._session_maker()
-            await self.session.__aenter__()
+            self._session_ctx = AsyncExitStack()
+            await self._session_ctx.enter_async_context(self.session)
         self.queue = JobQueue(self.session)
 
         # Register signal handlers (only if not Windows / main thread)
@@ -89,16 +98,11 @@ class Worker:
             except TimeoutError:
                 logger.warning("shutdown_timeout")
 
-        if self._owns_session and hasattr(self, "_session_ctx") and self._session_ctx:
+        if self._session_ctx:
             try:
                 await self._session_ctx.__aexit__(None, None, None)
-            except Exception:
-                pass
-        elif not self._owns_session and self.session:
-            try:
-                await self.session.__aexit__(None, None, None)
-            except Exception:
-                pass
+            except Exception as e:  # noqa: BLE001
+                logger.error("session_cleanup_error", extra={"error": str(e)})
 
         if self._owns_session:
             await close_db()
@@ -106,6 +110,8 @@ class Worker:
 
     async def _run_loop(self) -> None:
         """Main worker loop."""
+        assert self.queue is not None
+        assert self.session is not None
         while self.running:
             try:
                 # Reclaim stale jobs first
@@ -135,7 +141,7 @@ class Worker:
 
             except asyncio.CancelledError:
                 break
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 logger.error("worker_loop_error", extra={"error": str(e)})
                 await asyncio.sleep(self.poll_interval)
 
@@ -155,11 +161,14 @@ class Worker:
             try:
                 # Get handler for this job type
                 handler = get_handler(job.payload.get("type", "default"))
+                if handler is None:
+                    raise RuntimeError(f"No handler registered for job type: {job.payload.get('type', 'default')}")
 
                 # Execute the handler
                 await handler(job.payload, job.idempotency_key)
 
                 # Mark job as completed
+                assert self.queue is not None
                 success = await self.queue.complete_job(job.id, self.worker_id)
 
                 if success:
@@ -168,10 +177,11 @@ class Worker:
                 else:
                     logger.warning("job_complete_failed_maybe_already_handled")
 
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 error_msg = f"{type(e).__name__}: {e!s}"
                 logger.error("job_failed", extra={"error": error_msg})
 
+                assert self.queue is not None
                 success, is_dead = await self.queue.fail_job(job.id, self.worker_id, error_msg)
 
                 if is_dead:
@@ -190,6 +200,7 @@ class Worker:
 
     async def _extend_lease_periodically(self, job_id: int) -> None:
         """Periodically extend the lease on a running job."""
+        assert self.queue is not None
         try:
             while self.running and self._current_job_id == job_id:
                 # Extend lease at 50% of lease duration
@@ -206,7 +217,7 @@ class Worker:
                 logger.debug("lease_extended", extra={"job_id": job_id})
         except asyncio.CancelledError:
             pass
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error("lease_extension_error", extra={"job_id": job_id, "error": str(e)})
 
 

@@ -21,10 +21,10 @@ class TestDeadLetter:
         # Create and fail a job multiple times to reach dead letter
         job = await create_test_job(job_queue, max_attempts=2, payload={"test": "dead_letter"})
 
-        claimed1 = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Error 1")
 
-        claimed2 = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Error 2")
 
         dead_letters = await job_queue.list_dead_letters()
@@ -46,7 +46,7 @@ class TestDeadLetter:
         # Create multiple dead letters
         for i in range(5):
             job = await create_test_job(job_queue, max_attempts=1, payload={"index": i})
-            claimed = await job_queue.claim_jobs("worker-1", limit=1)
+            _ = await job_queue.claim_jobs("worker-1", limit=1)
             await job_queue.fail_job(job.id, "worker-1", f"Error {i}")
 
         # Test limit
@@ -67,8 +67,8 @@ class TestDeadLetter:
 
         # Fail both
         for queue in ["default", "emails"]:
-            claimed = await job_queue.claim_jobs("worker-1", queue_name=queue, limit=1)
-            await job_queue.fail_job(claimed[0].id, "worker-1", "Error")
+            _ = await job_queue.claim_jobs("worker-1", queue_name=queue, limit=1)
+            await job_queue.fail_job(_[0].id, "worker-1", "Error")
 
         default_dls = await job_queue.list_dead_letters(queue_name="default")
         emails_dls = await job_queue.list_dead_letters(queue_name="emails")
@@ -83,7 +83,7 @@ class TestDeadLetter:
         """Test replaying a dead-lettered job."""
         # Create and fail job to dead letter
         job = await create_test_job(job_queue, max_attempts=1, payload={"original": "data"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Permanent error")
 
         dead_letters = await job_queue.list_dead_letters()
@@ -122,7 +122,7 @@ class TestDeadLetter:
             priority=10,
             payload={"important": True}
         )
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Error")
 
         dead_letters = await job_queue.list_dead_letters()
@@ -137,7 +137,7 @@ class TestDeadLetter:
     async def test_dead_letter_stores_original_job_id(self, job_queue):
         """Test that dead letter stores reference to original job."""
         job = await create_test_job(job_queue, max_attempts=1, payload={"test": "ref"})
-        claimed = await job_queue.claim_jobs("worker-1", limit=1)
+        _ = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(job.id, "worker-1", "Error")
 
         dead_letters = await job_queue.list_dead_letters()

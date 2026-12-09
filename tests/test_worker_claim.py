@@ -161,7 +161,7 @@ class TestWorkerClaim:
     @pytest.mark.asyncio
     async def test_claim_updates_attempt_count(self, job_queue):
         """Test that attempt count is incremented on claim."""
-        job = await create_test_job(job_queue, payload={"test": "attempt"})
+        _ = await create_test_job(job_queue, payload={"test": "attempt"})
 
         claimed = await job_queue.claim_jobs("worker-1", limit=1)
 
@@ -171,7 +171,7 @@ class TestWorkerClaim:
         await job_queue.complete_job(claimed[0].id, "worker-1")
 
         # Create new job and fail it
-        job2 = await create_test_job(job_queue, payload={"test": "retry"})
+        _ = await create_test_job(job_queue, payload={"test": "retry"})
         claimed2 = await job_queue.claim_jobs("worker-1", limit=1)
         await job_queue.fail_job(claimed2[0].id, "worker-1", "Test error")
 

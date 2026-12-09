@@ -24,7 +24,7 @@ def register_handler(job_type: str, handler: Callable) -> None:
     logger.info("handler_registered", extra={"job_type": job_type})
 
 
-def get_handler(job_type: str) -> Callable:
+def get_handler(job_type: str) -> Callable | None:
     """Get handler for a job type, default to 'default'."""
     return _handlers.get(job_type, _handlers.get("default"))
 
