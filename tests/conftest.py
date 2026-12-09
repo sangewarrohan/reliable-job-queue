@@ -3,10 +3,9 @@
 import asyncio
 import os
 import tempfile
-from typing import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Generator
 
 import pytest
-import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -14,12 +13,10 @@ from sqlalchemy.pool import NullPool
 from app.config import Settings
 from app.db import Base, get_session
 from app.main import app
-from app.models import Job, DeadLetter
+from app.models import Job
 from app.queue import JobQueue
 
-
 # Test database URL (uses SQLite for testing - file-based to persist across connections)
-import tempfile
 TEST_DB_FILE = tempfile.NamedTemporaryFile(suffix='.db', delete=False).name
 TEST_DATABASE_URL = f"sqlite+aiosqlite:///{TEST_DB_FILE}"
 
@@ -52,7 +49,6 @@ async def test_engine():
         await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
-    import os
     os.unlink(TEST_DB_FILE)
 
 

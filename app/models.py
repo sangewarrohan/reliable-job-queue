@@ -1,21 +1,21 @@
 """SQLAlchemy models for jobs and dead letters."""
 
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
+
 from sqlalchemy import (
-    BigInteger,
     DateTime,
     Index,
     Integer,
     String,
     Text,
     func,
-    UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.sqlite import JSON
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.types import TypeDecorator, JSON as SA_JSON
+from sqlalchemy.types import JSON as SA_JSON
+from sqlalchemy.types import TypeDecorator
 
 from app.db import Base
 
@@ -51,7 +51,7 @@ class Job(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     queue_name: Mapped[str] = mapped_column(String(100), nullable=False, default="default")
-    payload: Mapped[Dict[str, Any]] = mapped_column(JSONVariant, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONVariant, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -59,13 +59,13 @@ class Job(Base):
     run_at: Mapped[datetime] = mapped_column(
         DateTimeTZ, nullable=False, server_default=func.now()
     )
-    started_at: Mapped[Optional[datetime]] = mapped_column(DateTimeTZ, nullable=True)
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTimeTZ, nullable=True)
-    failed_at: Mapped[Optional[datetime]] = mapped_column(DateTimeTZ, nullable=True)
-    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    worker_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    lease_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTimeTZ, nullable=True)
-    idempotency_key: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTimeTZ, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTimeTZ, nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTimeTZ, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTimeTZ, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTimeTZ, nullable=False, server_default=func.now()
     )
@@ -92,12 +92,12 @@ class DeadLetter(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     job_id: Mapped[int] = mapped_column(Integer, nullable=False)
     queue_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    payload: Mapped[Dict[str, Any]] = mapped_column(JSONVariant, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONVariant, nullable=False)
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attempt: Mapped[int] = mapped_column(Integer, nullable=False)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
-    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    worker_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     failed_at: Mapped[datetime] = mapped_column(DateTimeTZ, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTimeTZ, nullable=False, server_default=func.now()

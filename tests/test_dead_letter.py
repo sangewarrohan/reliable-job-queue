@@ -1,8 +1,9 @@
 """Tests for dead letter functionality."""
 
+
 import pytest
-from datetime import datetime, timezone
-from tests.conftest import create_test_job, assert_job_status
+
+from tests.conftest import create_test_job
 
 
 class TestDeadLetter:

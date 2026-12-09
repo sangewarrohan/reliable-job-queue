@@ -1,8 +1,10 @@
 """Tests for exponential backoff and max attempts."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from datetime import datetime, timezone, timedelta
-from tests.conftest import create_test_job, assert_job_status
+
+from tests.conftest import assert_job_status, create_test_job
 
 
 class TestBackoffRetry:
@@ -27,7 +29,7 @@ class TestBackoffRetry:
         assert job.lease_expires_at is None
         assert job.last_error == "Test error"
         # With base_backoff=0, run_at == now (immediately claimable)
-        assert job.run_at <= datetime.now(timezone.utc) + timedelta(seconds=1)
+        assert job.run_at <= datetime.now(UTC) + timedelta(seconds=1)
 
     @pytest.mark.asyncio
     async def test_exponential_backoff_timing(self, job_queue):
@@ -131,8 +133,8 @@ class TestBackoffRetry:
     @pytest.mark.asyncio
     async def test_backoff_with_jitter(self, job_queue):
         """Test that backoff includes jitter."""
-        from app.queue import JobQueue
         from app.config import Settings
+        from app.queue import JobQueue
 
         settings = Settings(
             base_backoff_seconds=10,

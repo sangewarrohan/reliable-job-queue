@@ -2,19 +2,15 @@
 
 import asyncio
 import signal
-import sys
 import time
-from datetime import datetime, timezone
-from typing import Callable, Dict, Any, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.db import get_session, close_db
+from app.db import close_db, get_session
+from app.handlers import get_handler
+from app.logging import LogContext, get_logger, setup_logging
 from app.queue import JobQueue
-from app.logging import setup_logging, get_logger, LogContext
-from app.handlers import get_handler, register_handler
-
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -29,18 +25,18 @@ class Worker:
         queue_name: str = "default",
         poll_interval: float = 1.0,
         batch_size: int = 10,
-        session_maker: Optional[async_sessionmaker] = None,
+        session_maker: async_sessionmaker | None = None,
     ):
         self.worker_id = worker_id
         self.queue_name = queue_name
         self.poll_interval = poll_interval
         self.batch_size = batch_size
         self.running = False
-        self.session: Optional[AsyncSession] = None
-        self.queue: Optional[JobQueue] = None
+        self.session: AsyncSession | None = None
+        self.queue: JobQueue | None = None
         self._shutdown_event = asyncio.Event()
-        self._lease_extension_task: Optional[asyncio.Task] = None
-        self._current_job_id: Optional[int] = None
+        self._lease_extension_task: asyncio.Task | None = None
+        self._current_job_id: int | None = None
         self._session_maker = session_maker
         self._owns_session = session_maker is None
 
@@ -90,7 +86,7 @@ class Worker:
             logger.info("waiting_for_current_job")
             try:
                 await asyncio.wait_for(self._shutdown_event.wait(), timeout=30.0)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 logger.warning("shutdown_timeout")
 
         if self._owns_session and hasattr(self, "_session_ctx") and self._session_ctx:
@@ -173,7 +169,7 @@ class Worker:
                     logger.warning("job_complete_failed_maybe_already_handled")
 
             except Exception as e:
-                error_msg = f"{type(e).__name__}: {str(e)}"
+                error_msg = f"{type(e).__name__}: {e!s}"
                 logger.error("job_failed", extra={"error": error_msg})
 
                 success, is_dead = await self.queue.fail_job(job.id, self.worker_id, error_msg)

@@ -1,21 +1,16 @@
 """Core job queue operations."""
 
-import json
 import random
-import time
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import select, update, delete, func, and_, or_
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.config import Settings, get_settings
-from app.models import Job, DeadLetter
 from app.logging import get_logger
-
+from app.models import DeadLetter, Job
 
 logger = get_logger(__name__)
 
@@ -23,22 +18,22 @@ logger = get_logger(__name__)
 class JobQueue:
     """Core job queue operations using PostgreSQL."""
 
-    def __init__(self, session: AsyncSession, settings: Optional[Settings] = None):
+    def __init__(self, session: AsyncSession, settings: Settings | None = None):
         self.session = session
         self.settings = settings or get_settings()
 
     async def enqueue(
         self,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         queue_name: str = "default",
         priority: int = 0,
-        run_at: Optional[datetime] = None,
-        max_attempts: Optional[int] = None,
-        idempotency_key: Optional[str] = None,
+        run_at: datetime | None = None,
+        max_attempts: int | None = None,
+        idempotency_key: str | None = None,
     ) -> Job:
         """Add a new job to the queue."""
         if run_at is None:
-            run_at = datetime.now(timezone.utc)
+            run_at = datetime.now(UTC)
 
         if max_attempts is None:
             max_attempts = self.settings.max_attempts
@@ -69,12 +64,12 @@ class JobQueue:
         worker_id: str,
         queue_name: str = "default",
         limit: int = 10,
-    ) -> List[Job]:
+    ) -> list[Job]:
         """
         Claim jobs using SELECT ... FOR UPDATE SKIP LOCKED.
         This ensures no two workers claim the same job.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lease_expires = now + timedelta(seconds=self.settings.worker_lease_seconds)
 
         # Use a subquery to select jobs to claim, then update them
@@ -132,7 +127,7 @@ class JobQueue:
 
     async def complete_job(self, job_id: int, worker_id: str) -> bool:
         """Mark a job as successfully completed."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         stmt = (
             update(Job)
@@ -161,12 +156,12 @@ class JobQueue:
 
         return success
 
-    async def fail_job(self, job_id: int, worker_id: str, error: str) -> Tuple[bool, bool]:
+    async def fail_job(self, job_id: int, worker_id: str, error: str) -> tuple[bool, bool]:
         """
         Mark a job as failed. Returns (success, is_dead_letter).
         If max attempts reached, moves to dead letter table.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # Get the job first
         job_stmt = select(Job).where(Job.id == job_id)
@@ -258,7 +253,7 @@ class JobQueue:
 
     async def reclaim_stale_jobs(self, worker_id: str) -> int:
         """Reclaim jobs whose lease has expired (worker died)."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         stmt = (
             update(Job)
@@ -294,12 +289,12 @@ class JobQueue:
 
         return len(reclaimed_ids)
 
-    async def extend_lease(self, job_id: int, worker_id: str, additional_seconds: Optional[int] = None) -> bool:
+    async def extend_lease(self, job_id: int, worker_id: str, additional_seconds: int | None = None) -> bool:
         """Extend the lease on a running job."""
         if additional_seconds is None:
-            additional_seconds = settings.worker_lease_seconds
+            additional_seconds = self.settings.worker_lease_seconds
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         lease_expires = now + timedelta(seconds=additional_seconds)
 
         stmt = (
@@ -320,7 +315,7 @@ class JobQueue:
         result = await self.session.execute(stmt)
         return result.rowcount > 0
 
-    async def get_job(self, job_id: int) -> Optional[Job]:
+    async def get_job(self, job_id: int) -> Job | None:
         """Get a job by ID."""
         stmt = select(Job).where(Job.id == job_id)
         result = await self.session.execute(stmt)
@@ -329,10 +324,10 @@ class JobQueue:
     async def list_jobs(
         self,
         queue_name: str = "default",
-        status: Optional[str] = None,
+        status: str | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[Job]:
+    ) -> list[Job]:
         """List jobs with optional filters."""
         stmt = select(Job).where(Job.queue_name == queue_name)
 
@@ -343,9 +338,9 @@ class JobQueue:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_queue_stats(self, queue_name: str = "default") -> Dict[str, int]:
+    async def get_queue_stats(self, queue_name: str = "default") -> dict[str, int]:
         """Get queue statistics."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         # Pending jobs
         pending_stmt = select(func.count(Job.id)).where(
@@ -409,7 +404,7 @@ class JobQueue:
         queue_name: str = "default",
         limit: int = 100,
         offset: int = 0,
-    ) -> List[DeadLetter]:
+    ) -> list[DeadLetter]:
         """List dead-lettered jobs."""
         stmt = (
             select(DeadLetter)
@@ -421,7 +416,7 @@ class JobQueue:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def replay_dead_letter(self, dead_letter_id: int, worker_id: str) -> Optional[Job]:
+    async def replay_dead_letter(self, dead_letter_id: int, worker_id: str) -> Job | None:
         """Replay a dead-lettered job by creating a new job entry."""
         dl_stmt = select(DeadLetter).where(DeadLetter.id == dead_letter_id)
         dl_result = await self.session.execute(dl_stmt)
@@ -438,7 +433,7 @@ class JobQueue:
             status="pending",
             attempt=0,
             max_attempts=dead_letter.max_attempts,
-            run_at=datetime.now(timezone.utc),
+            run_at=datetime.now(UTC),
             idempotency_key=f"replay-{dead_letter.job_id}-{uuid4().hex[:8]}",
         )
 

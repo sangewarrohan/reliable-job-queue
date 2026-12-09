@@ -1,8 +1,10 @@
 """Tests for lease expiry and job reclaim."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from datetime import datetime, timezone, timedelta
-from tests.conftest import create_test_job, assert_job_status
+
+from tests.conftest import assert_job_status, create_test_job
 
 
 class TestLeaseReclaim:
@@ -18,9 +20,10 @@ class TestLeaseReclaim:
         assert claimed[0].worker_id == "worker-1"
 
         # Manually expire the lease
-        from app.models import Job
         from sqlalchemy import update
-        expired_time = datetime.now(timezone.utc) - timedelta(seconds=10)
+
+        from app.models import Job
+        expired_time = datetime.now(UTC) - timedelta(seconds=10)
         stmt = update(Job).where(Job.id == job.id).values(lease_expires_at=expired_time)
         await job_queue.session.execute(stmt)
         await job_queue.session.flush()
@@ -66,9 +69,9 @@ class TestLeaseReclaim:
             status="completed",
             attempt=1,
             max_attempts=3,
-            run_at=datetime.now(timezone.utc),
-            started_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc),
+            run_at=datetime.now(UTC),
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
         )
         job_queue.session.add(completed)
         await job_queue.session.flush()
@@ -81,9 +84,9 @@ class TestLeaseReclaim:
             worker_id="dead-worker",
             attempt=1,
             max_attempts=3,
-            run_at=datetime.now(timezone.utc),
-            started_at=datetime.now(timezone.utc),
-            lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=10),
+            run_at=datetime.now(UTC),
+            started_at=datetime.now(UTC),
+            lease_expires_at=datetime.now(UTC) - timedelta(seconds=10),
         )
         job_queue.session.add(running_expired)
         await job_queue.session.flush()
@@ -146,9 +149,10 @@ class TestLeaseReclaim:
             job_ids.append(claimed[0].id)
 
         # Expire all leases
-        from app.models import Job
         from sqlalchemy import update
-        expired_time = datetime.now(timezone.utc) - timedelta(seconds=10)
+
+        from app.models import Job
+        expired_time = datetime.now(UTC) - timedelta(seconds=10)
         for jid in job_ids:
             stmt = update(Job).where(Job.id == jid).values(lease_expires_at=expired_time)
             await job_queue.session.execute(stmt)

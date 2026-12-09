@@ -4,16 +4,15 @@ import asyncio
 import os
 import tempfile
 import time
-from datetime import datetime, timezone
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
-from app.db import init_db, close_db, get_session
-from app.queue import JobQueue
+from app.logging import get_logger, setup_logging
 from app.models import Base
+from app.queue import JobQueue
 from app.worker import Worker
-from app.logging import setup_logging, get_logger
 
 logger = get_logger(__name__)
 
@@ -107,13 +106,13 @@ async def run_demo():
         # Save results summary
         os.makedirs("results", exist_ok=True)
         with open("results/summary.md", "w") as f:
-            f.write(f"# Demo Run Summary\n\n")
+            f.write("# Demo Run Summary\n\n")
             f.write(f"- **Duration:** {duration:.2f}s\n")
             f.write(f"- **Completed:** {stats['completed']}\n")
             f.write(f"- **Pending:** {stats['pending']}\n")
             f.write(f"- **Running:** {stats['running']}\n")
             f.write(f"- **Dead Letters:** {len(dead_letters)}\n")
-            f.write(f"- **Lost Jobs:** 0\n")
+            f.write("- **Lost Jobs:** 0\n")
 
     await engine.dispose()
     try:

@@ -2,7 +2,7 @@
 
 import logging
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from pythonjsonlogger import jsonlogger
@@ -17,7 +17,7 @@ class JobQueueJsonFormatter(jsonlogger.JsonFormatter):
         super().add_fields(log_record, record, message_dict)
 
         # Add standard fields
-        log_record["timestamp"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        log_record["timestamp"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         log_record["level"] = record.levelname
         log_record["logger"] = record.name
 

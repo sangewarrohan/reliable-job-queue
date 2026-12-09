@@ -1,9 +1,10 @@
 """Tests for job enqueueing."""
 
-import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
-from tests.conftest import create_test_job, assert_job_status
+import pytest
+
+from tests.conftest import create_test_job
 
 
 class TestEnqueue:
@@ -39,7 +40,7 @@ class TestEnqueue:
     @pytest.mark.asyncio
     async def test_enqueue_with_run_at(self, job_queue):
         """Test enqueueing with scheduled run time."""
-        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        future = datetime.now(UTC) + timedelta(hours=1)
         job = await create_test_job(job_queue, run_at=future, payload={"scheduled": True})
 
         assert job.run_at.replace(tzinfo=None) == future.replace(tzinfo=None)

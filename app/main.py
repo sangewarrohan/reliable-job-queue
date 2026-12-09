@@ -2,28 +2,26 @@
 
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Optional
 
-from fastapi import FastAPI, Depends, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
-from app.db import init_db, close_db, get_session
+from app.db import close_db, get_session, init_db
+from app.logging import get_logger, setup_logging
 from app.queue import JobQueue
 from app.schemas import (
-    JobCreate,
-    JobResponse,
-    JobListResponse,
-    DeadLetterResponse,
     DeadLetterListResponse,
-    QueueStatsResponse,
+    DeadLetterResponse,
     HealthResponse,
+    JobCreate,
+    JobListResponse,
+    JobResponse,
+    QueueStatsResponse,
     ReplayResponse,
 )
-from app.logging import setup_logging, get_logger
-
 
 # Prometheus metrics
 JOBS_ENQUEUED = Counter("jobs_enqueued_total", "Total jobs enqueued", ["queue_name"])
@@ -129,7 +127,7 @@ async def get_job(
 @app.get("/jobs", response_model=JobListResponse)
 async def list_jobs(
     queue_name: str = Query(default="default"),
-    status: Optional[str] = Query(default=None),
+    status: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     queue: JobQueue = Depends(get_job_queue),
@@ -138,7 +136,8 @@ async def list_jobs(
     jobs = await queue.list_jobs(queue_name, status, limit, offset)
 
     # Get total count
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
+
     from app.models import Job
     stmt = select(func.count(Job.id)).where(Job.queue_name == queue_name)
     if status:
@@ -200,7 +199,8 @@ async def list_dead_letters(
     """List dead-lettered jobs."""
     dead_letters = await queue.list_dead_letters(queue_name, limit, offset)
 
-    from sqlalchemy import select, func
+    from sqlalchemy import func, select
+
     from app.models import DeadLetter
     stmt = select(func.count(DeadLetter.id)).where(DeadLetter.queue_name == queue_name)
     total_result = await queue.session.execute(stmt)

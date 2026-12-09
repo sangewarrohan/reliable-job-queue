@@ -2,13 +2,13 @@ import os
 import sys
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config, pool
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.db import Base
-from app.models import Job, DeadLetter  # noqa: F401
+from app.models import DeadLetter, Job  # noqa: F401
 
 config = context.config
 

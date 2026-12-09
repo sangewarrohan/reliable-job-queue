@@ -1,7 +1,10 @@
 """Tests for worker job claiming with SKIP LOCKED."""
 
+from datetime import UTC
+
 import pytest
-from tests.conftest import create_test_job, assert_job_status
+
+from tests.conftest import create_test_job
 
 
 class TestWorkerClaim:
@@ -75,8 +78,9 @@ class TestWorkerClaim:
         pending_job = await create_test_job(job_queue, payload={"state": "pending"})
 
         # Create a running job manually
+        from datetime import datetime, timedelta
+
         from app.models import Job
-        from datetime import datetime, timezone, timedelta
         running_job = Job(
             queue_name="default",
             payload={"state": "running"},
@@ -84,9 +88,9 @@ class TestWorkerClaim:
             worker_id="other-worker",
             attempt=1,
             max_attempts=3,
-            run_at=datetime.now(timezone.utc),
-            started_at=datetime.now(timezone.utc),
-            lease_expires_at=datetime.now(timezone.utc) + timedelta(seconds=30),
+            run_at=datetime.now(UTC),
+            started_at=datetime.now(UTC),
+            lease_expires_at=datetime.now(UTC) + timedelta(seconds=30),
         )
         job_queue.session.add(running_job)
         await job_queue.session.flush()
@@ -98,9 +102,9 @@ class TestWorkerClaim:
             status="completed",
             attempt=1,
             max_attempts=3,
-            run_at=datetime.now(timezone.utc),
-            started_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc),
+            run_at=datetime.now(UTC),
+            started_at=datetime.now(UTC),
+            completed_at=datetime.now(UTC),
         )
         job_queue.session.add(completed_job)
         await job_queue.session.flush()
@@ -113,13 +117,13 @@ class TestWorkerClaim:
     @pytest.mark.asyncio
     async def test_claim_respects_run_at(self, job_queue):
         """Test that jobs with future run_at are not claimed."""
-        from datetime import datetime, timezone, timedelta
+        from datetime import datetime, timedelta
 
         # Job ready now
         await create_test_job(job_queue, payload={"ready": True})
 
         # Job scheduled for future
-        future = datetime.now(timezone.utc) + timedelta(hours=1)
+        future = datetime.now(UTC) + timedelta(hours=1)
         await create_test_job(job_queue, run_at=future, payload={"scheduled": True})
 
         claimed = await job_queue.claim_jobs("worker-1", limit=10)
