@@ -125,12 +125,7 @@ class JobQueue:
         for job in jobs:
             logger.info(
                 "job_claimed",
-                extra={
-                    "job_id": job.id,
-                    "worker_id": worker_id,
-                    "attempt": job.attempt,
-                    "max_attempts": job.max_attempts,
-                }
+                extra={"max_attempts": job.max_attempts}
             )
 
         return jobs
@@ -160,9 +155,9 @@ class JobQueue:
         success = result.rowcount > 0
 
         if success:
-            logger.info("job_completed", extra={"job_id": job_id, "worker_id": worker_id})
+            logger.info("job_completed")
         else:
-            logger.warning("job_complete_failed", extra={"job_id": job_id, "worker_id": worker_id})
+            logger.warning("job_complete_failed")
 
         return success
 
@@ -179,7 +174,7 @@ class JobQueue:
         job = job_result.scalar_one_or_none()
 
         if not job or job.worker_id != worker_id or job.status != "running":
-            logger.warning("job_fail_invalid", extra={"job_id": job_id, "worker_id": worker_id})
+            logger.warning("job_fail_invalid")
             return False, False
 
         next_attempt = job.attempt + 1
@@ -206,8 +201,6 @@ class JobQueue:
             logger.warning(
                 "job_dead_lettered",
                 extra={
-                    "job_id": job_id,
-                    "worker_id": worker_id,
                     "attempts": job.attempt,
                     "error": error,
                 }
@@ -236,8 +229,6 @@ class JobQueue:
             logger.warning(
                 "job_failed_retry_scheduled",
                 extra={
-                    "job_id": job_id,
-                    "worker_id": worker_id,
                     "attempt": next_attempt,
                     "max_attempts": job.max_attempts,
                     "backoff_seconds": backoff,

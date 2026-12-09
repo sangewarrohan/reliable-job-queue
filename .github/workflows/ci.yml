@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: jobqueue
+          POSTGRES_PASSWORD: jobqueue
+          POSTGRES_DB: jobqueue
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jobqueue -d jobqueue"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://jobqueue:jobqueue@localhost:5432/jobqueue
+      LOG_LEVEL: DEBUG
+      WORKER_LEASE_SECONDS: 30
+      MAX_ATTEMPTS: 5
+      BASE_BACKOFF_SECONDS: 2
+      MAX_BACKOFF_SECONDS: 300
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run tests
+        run: uv run pytest tests/ -v --tb=short
+
+      - name: Run linter
+        run: uv run ruff check .
+
+      - name: Type check
+        run: uv run mypy app/
+
+  test-sqlite:
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: sqlite+aiosqlite:///./test.db
+      LOG_LEVEL: DEBUG
+      WORKER_LEASE_SECONDS: 30
+      MAX_ATTEMPTS: 5
+      BASE_BACKOFF_SECONDS: 0
+      MAX_BACKOFF_SECONDS: 300
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run tests with SQLite
+        run: uv run pytest tests/ -v --tb=short
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: [test, test-sqlite]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f Dockerfile.api -t reliable-job-queue-api .
+
+      - name: Build Worker image
+        run: docker build -f Dockerfile.worker -t reliable-job-queue-worker .
+
+      - name: Test Docker Compose
+        run: |
+          docker compose up -d
+          sleep 10
+          docker compose ps
+          docker compose logs api
+          docker compose down

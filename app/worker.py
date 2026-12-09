@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from typing import Callable, Dict, Any, Optional
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
 from app.db import get_session, close_db
@@ -29,6 +29,7 @@ class Worker:
         queue_name: str = "default",
         poll_interval: float = 1.0,
         batch_size: int = 10,
+        session_maker: Optional[async_sessionmaker] = None,
     ):
         self.worker_id = worker_id
         self.queue_name = queue_name
@@ -40,19 +41,29 @@ class Worker:
         self._shutdown_event = asyncio.Event()
         self._lease_extension_task: Optional[asyncio.Task] = None
         self._current_job_id: Optional[int] = None
+        self._session_maker = session_maker
+        self._owns_session = session_maker is None
 
     async def start(self) -> None:
         """Start the worker."""
         self.running = True
-        self.session = await get_session().__aenter__()
+        if self._owns_session:
+            self._session_ctx = get_session()
+            self.session = await self._session_ctx.__aenter__()
+        else:
+            self.session = self._session_maker()
+            await self.session.__aenter__()
         self.queue = JobQueue(self.session)
 
-        # Register signal handlers
+        # Register signal handlers (only if not Windows / main thread)
         loop = asyncio.get_running_loop()
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(sig, lambda: asyncio.create_task(self.stop()))
+        try:
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                loop.add_signal_handler(sig, lambda: asyncio.create_task(self.stop()))
+        except NotImplementedError:
+            pass
 
-        logger.info("worker_started", extra={"worker_id": self.worker_id, "queue": self.queue_name})
+        logger.info("worker_started", extra={"queue": self.queue_name})
 
         # Start main loop
         await self._run_loop()
@@ -62,7 +73,7 @@ class Worker:
         if not self.running:
             return
 
-        logger.info("worker_stopping", extra={"worker_id": self.worker_id})
+        logger.info("worker_stopping")
         self.running = False
         self._shutdown_event.set()
 
@@ -76,17 +87,26 @@ class Worker:
 
         # Wait for current job to finish (with timeout)
         if self._current_job_id:
-            logger.info("waiting_for_current_job", extra={"worker_id": self.worker_id, "job_id": self._current_job_id})
+            logger.info("waiting_for_current_job")
             try:
                 await asyncio.wait_for(self._shutdown_event.wait(), timeout=30.0)
             except asyncio.TimeoutError:
-                logger.warning("shutdown_timeout", extra={"worker_id": self.worker_id})
+                logger.warning("shutdown_timeout")
 
-        if self.session:
-            await get_session().__aexit__(None, None, None)
+        if self._owns_session and hasattr(self, "_session_ctx") and self._session_ctx:
+            try:
+                await self._session_ctx.__aexit__(None, None, None)
+            except Exception:
+                pass
+        elif not self._owns_session and self.session:
+            try:
+                await self.session.__aexit__(None, None, None)
+            except Exception:
+                pass
 
-        await close_db()
-        logger.info("worker_stopped", extra={"worker_id": self.worker_id})
+        if self._owns_session:
+            await close_db()
+        logger.info("worker_stopped")
 
     async def _run_loop(self) -> None:
         """Main worker loop."""
@@ -95,7 +115,7 @@ class Worker:
                 # Reclaim stale jobs first
                 reclaimed = await self.queue.reclaim_stale_jobs(self.worker_id)
                 if reclaimed:
-                    logger.info("reclaimed_stale_jobs", extra={"worker_id": self.worker_id, "count": reclaimed})
+                    logger.info("reclaimed_stale_jobs", extra={"count": reclaimed})
 
                 # Claim new jobs
                 jobs = await self.queue.claim_jobs(
@@ -110,6 +130,9 @@ class Worker:
                         *[self._process_job(job) for job in jobs],
                         return_exceptions=True,
                     )
+                    # Commit the session after processing batch
+                    if not self._owns_session:
+                        await self.session.commit()
                 else:
                     # No jobs available, wait before polling again
                     await asyncio.sleep(self.poll_interval)
@@ -117,7 +140,7 @@ class Worker:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.error("worker_loop_error", extra={"worker_id": self.worker_id, "error": str(e)})
+                logger.error("worker_loop_error", extra={"error": str(e)})
                 await asyncio.sleep(self.poll_interval)
 
     async def _process_job(self, job) -> None:
