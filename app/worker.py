@@ -4,8 +4,6 @@ import asyncio
 import signal
 import time
 from contextlib import AsyncExitStack
-from types import TracebackType
-from typing import TYPE_CHECKING
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -14,9 +12,6 @@ from app.db import close_db, get_session
 from app.handlers import get_handler
 from app.logging import LogContext, get_logger, setup_logging
 from app.queue import JobQueue
-
-if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncSession as AsyncSessionType
 
 logger = get_logger(__name__)
 settings = get_settings()

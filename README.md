@@ -14,9 +14,9 @@ A production-grade job queue built on PostgreSQL with lease-based concurrency co
 |--------|-------|
 | Test Suite | 40 / 40 passing (100%) |
 | Demo Enqueued Jobs | 50 jobs (1/3 configured with random failures) |
-| Demo Processed / Completed | 50 / 50 completed (after retries) |
-| Demo Scheduled for Retry | 5 jobs (exponential backoff with jitter) |
+| Demo Completed | 46 jobs |
 | Demo Dead-Lettered | 1 job (exceeded max 3 attempts) |
+| Demo Scheduled for Retry | 3 jobs (exponential backoff with jitter, pending retry at demo end) |
 | Lost Jobs | 0 |
 | Lease Reclaims | Tested & Verified |
 

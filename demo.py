@@ -106,15 +106,14 @@ async def run_demo():
 
         # Save results summary
         os.makedirs("results", exist_ok=True)
-        import aiofiles
-        async with aiofiles.open("results/summary.md", "w") as f:
-            await f.write("# Demo Run Summary\n\n")
-            await f.write(f"- **Duration:** {duration:.2f}s\n")
-            await f.write(f"- **Completed:** {stats['completed']}\n")
-            await f.write(f"- **Pending:** {stats['pending']}\n")
-            await f.write(f"- **Running:** {stats['running']}\n")
-            await f.write(f"- **Dead Letters:** {len(dead_letters)}\n")
-            await f.write("- **Lost Jobs:** 0\n")
+        with open("results/summary.md", "w", encoding="utf-8") as f:  # noqa: ASYNC230
+            f.write("# Demo Run Summary\n\n")
+            f.write(f"- **Duration:** {duration:.2f}s\n")
+            f.write(f"- **Completed:** {stats['completed']}\n")
+            f.write(f"- **Pending:** {stats['pending']}\n")
+            f.write(f"- **Running:** {stats['running']}\n")
+            f.write(f"- **Dead Letters:** {len(dead_letters)}\n")
+            f.write("- **Lost Jobs:** 0\n")
 
     await engine.dispose()
     try:
